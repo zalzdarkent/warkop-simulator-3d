@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { AssetBank, ModelKey } from './assets';
+import type { WarkopTextures } from './textures';
 import type { GameState, ItemKind, WorldItem } from './types';
 
 export interface VesselVisual {
@@ -8,6 +9,7 @@ export interface VesselVisual {
   noodle?: THREE.Mesh;
   dirt?: THREE.Mesh;
   steam?: THREE.Mesh[];
+  shadow?: THREE.Mesh;
 }
 
 export interface WarkopSceneRefs {
@@ -68,28 +70,128 @@ function makeSteamPuffs(): THREE.Mesh[] {
   return puffs;
 }
 
-export function buildWarkopScene(assets: AssetBank, state: GameState): WarkopSceneRefs {
+export function buildWarkopScene(
+  assets: AssetBank,
+  state: GameState,
+  textures?: WarkopTextures | null,
+): WarkopSceneRefs {
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x0c1320);
-  scene.fog = new THREE.FogExp2(0x101929, 0.09);
+  scene.background = new THREE.Color(0x0a101b);
+  scene.fog = new THREE.FogExp2(0x0d1626, 0.085);
+  if (textures?.envMap) {
+    scene.environment = textures.envMap;
+  }
 
   const interactables: THREE.Object3D[] = [];
   const itemVisuals = new Map<string, VesselVisual>();
 
-  // --- Lightweight iGPU Lighting Rig (no shadow maps!) ---
-  const hemi = new THREE.HemisphereLight(0x5d82bd, 0x3b2413, 0.92);
+  // Helper for ultra-cheap radial grounded contact shadow discs (zero GPU shadow-map overhead!)
+  const shadowGeo = new THREE.PlaneGeometry(1, 1);
+  const shadowMat = textures
+    ? new THREE.MeshBasicMaterial({
+        map: textures.contactShadow,
+        transparent: true,
+        opacity: 0.72,
+        depthWrite: false,
+      })
+    : new THREE.MeshBasicMaterial({
+        color: 0x050302,
+        transparent: true,
+        opacity: 0.35,
+        depthWrite: false,
+      });
+
+  function addContactShadow(parent: THREE.Object3D, x: number, y: number, z: number, sx: number, sz = sx): THREE.Mesh {
+    const s = new THREE.Mesh(shadowGeo, shadowMat);
+    s.rotation.x = -Math.PI / 2;
+    s.position.set(x, y + 0.003, z);
+    s.scale.set(sx, sz, 1);
+    parent.add(s);
+    return s;
+  }
+
+  function applySurfaceTextures(root: THREE.Object3D) {
+    if (!textures) return;
+    root.traverse((obj) => {
+      if (!(obj as THREE.Mesh).isMesh) return;
+      const mesh = obj as THREE.Mesh;
+      const mat = mesh.material as THREE.MeshStandardMaterial;
+      if (!mat || !mat.name) return;
+
+      const nm = mesh.name;
+      if (nm.includes('Warkop_Sign')) {
+        mesh.material = new THREE.MeshStandardMaterial({
+          map: textures.signBoard,
+          roughness: 0.65,
+          metalness: 0.08,
+          emissive: new THREE.Color(0x2a1f10),
+          emissiveMap: textures.signBoard,
+          emissiveIntensity: 0.55,
+        });
+        return;
+      }
+
+      if (mat.name.startsWith('Teak')) {
+        mat.map = textures.wood;
+        mat.needsUpdate = true;
+      } else if (mat.name.startsWith('Tarp')) {
+        mat.map = textures.tarpaulin;
+        mat.needsUpdate = true;
+      } else if (mat.name === 'Asphalt') {
+        mat.map = textures.asphalt;
+        mat.roughnessMap = textures.asphaltRough;
+        mat.roughness = 0.85;
+        mat.needsUpdate = true;
+      } else if (mat.name === 'Sidewalk') {
+        mat.map = textures.sidewalk;
+        mat.needsUpdate = true;
+      } else if (mat.name === 'WallZinc') {
+        mat.map = textures.zinc;
+        mat.needsUpdate = true;
+      }
+
+      // Enable gentle shadow receiving on static architectural surfaces
+      if (
+        nm.includes('Front_Top') ||
+        nm.includes('Right_Top') ||
+        nm.includes('Left_Top') ||
+        nm.includes('Back_Top') ||
+        nm.includes('Floor_Sidewalk') ||
+        nm.includes('Road_Asphalt') ||
+        nm.includes('Back_Wall')
+      ) {
+        mesh.receiveShadow = true;
+      }
+      if (
+        nm.includes('Post_') ||
+        nm.includes('Tarp_Main') ||
+        nm.includes('Front_Body') ||
+        nm.includes('Et_Frame')
+      ) {
+        mesh.castShadow = true;
+      }
+    });
+  }
+
+  // --- Rich Warm-vs-Cool Lighting Rig (low-cost 512x512 single key shadow map!) ---
+  const hemi = new THREE.HemisphereLight(0x5a82c4, 0x3b2210, 0.72);
   scene.add(hemi);
 
-  const lampLight = new THREE.PointLight(0xffcb72, 9.5, 9.5, 1.45);
+  const lampLight = new THREE.PointLight(0xffcb70, 11.5, 9.5, 1.55);
   lampLight.position.set(0, 1.66, -0.52);
+  lampLight.castShadow = true;
+  lampLight.shadow.mapSize.set(512, 512);
+  lampLight.shadow.bias = -0.0025;
+  lampLight.shadow.camera.near = 0.15;
+  lampLight.shadow.camera.far = 6.5;
   scene.add(lampLight);
 
-  const rim = new THREE.DirectionalLight(0x7ca2db, 0.65);
+  const rim = new THREE.DirectionalLight(0x6f9be0, 0.72);
   rim.position.set(-2.5, 3.8, -5.0);
   scene.add(rim);
 
-  const backFill = new THREE.PointLight(0xe5a95a, 2.2, 6.0, 1.7);
-  backFill.position.set(0, 1.6, 0.85);
+  const backFill = new THREE.PointLight(0xe5a44d, 2.0, 5.5, 1.8);
+  backFill.position.set(0, 1.55, 0.85);
   scene.add(backFill);
 
   // Subtle swaying bulb group (warm filament visual cue)
@@ -110,10 +212,33 @@ export function buildWarkopScene(assets: AssetBank, state: GameState): WarkopSce
 
   // --- Stall Architecture & Static Dressed Props ---
   const stall = assets.clone('stall_structure');
+  applySurfaceTextures(stall);
   scene.add(stall);
 
+  // Subtle grounded contact shadows under static floor props & stools
+  addContactShadow(scene, -0.35, 0.0, -1.62, 0.62, 0.62);
+  addContactShadow(scene, 0.45, 0.0, -1.62, 0.62, 0.62);
+  addContactShadow(scene, 0.86, 0.0, 0.56, 0.42, 0.42);
+  addContactShadow(scene, 0.54, 0.0, 0.72, 0.40, 0.40);
+  addContactShadow(scene, -1.12, 0.0, 0.66, 0.54, 0.54);
+  addContactShadow(scene, -0.78, 0.0, -0.48, 0.44, 0.44);
+  addContactShadow(scene, 1.26, 0.89, 0.08, 0.56, 0.86);
+  addContactShadow(scene, 0.58, 0.91, -0.76, 0.46, 0.36);
+
   const dressed = assets.clone('dressed_props');
+  applySurfaceTextures(dressed);
   scene.add(dressed);
+
+  // Crisp glowing sign face oriented toward player (+Z) above back shelf
+  if (textures) {
+    const signFace = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.24, 0.27),
+      new THREE.MeshBasicMaterial({ map: textures.signBoard }),
+    );
+    signFace.position.set(0.0, 1.94, 1.135);
+    signFace.rotation.y = Math.PI;
+    scene.add(signFace);
+  }
 
   // Hanging sachets on overhead bar (clickable to grab a coffee sachet!)
   const sachets = assets.clone('sachet_strip');
@@ -258,9 +383,17 @@ export function buildWarkopScene(assets: AssetBank, state: GameState): WarkopSce
       group.scale.set(0.42, 0.42, 0.42);
     }
     group.position.set(item.position.x, item.position.y, item.position.z);
+    group.traverse((obj) => {
+      if ((obj as THREE.Mesh).isMesh) {
+        (obj as THREE.Mesh).castShadow = true;
+      }
+    });
     tagSubtree(group, { interactType: 'item', itemId: item.id, itemKind: item.kind });
 
     const vis: VesselVisual = { group };
+    const shadowSize =
+      item.kind === 'kettle' || item.kind === 'pot' ? 0.30 : item.kind === 'bowl' ? 0.24 : 0.14;
+    vis.shadow = addContactShadow(group, 0, 0, 0, shadowSize, shadowSize);
 
     if (item.kind === 'glass') {
       const liq = new THREE.Mesh(
@@ -493,7 +626,7 @@ export function buildWarkopScene(assets: AssetBank, state: GameState): WarkopSce
 
       // Drawer open slide (+Z toward player, flush when closed)
       if (drawerTray) {
-        const targetZ = sim.cashDrawerOpen ? 0.14 : -0.03;
+        const targetZ = sim.cashDrawerOpen ? 0.15 : 0.0;
         drawerTray.position.z += (targetZ - drawerTray.position.z) * Math.min(1, dt * 10);
       }
 
@@ -511,6 +644,9 @@ export function buildWarkopScene(assets: AssetBank, state: GameState): WarkopSce
           vis.group.rotation.x += (0 - vis.group.rotation.x) * blend;
           vis.group.rotation.y += (0 - vis.group.rotation.y) * blend;
           vis.group.rotation.z += (0 - vis.group.rotation.z) * blend;
+        }
+        if (vis.shadow) {
+          vis.shadow.visible = item.id !== heldItemId;
         }
 
         if (item.glass && vis.liquid && vis.dirt) {
@@ -625,6 +761,8 @@ export function buildWarkopScene(assets: AssetBank, state: GameState): WarkopSce
     },
 
     dispose() {
+      shadowGeo.dispose();
+      shadowMat.dispose();
       rainGeo.dispose();
       rainMat.dispose();
       spillGeo.dispose();

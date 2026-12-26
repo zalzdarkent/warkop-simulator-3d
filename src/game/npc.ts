@@ -65,9 +65,9 @@ export function spawnNextCustomer(state: GameState, forcedSeat?: 0 | 1): boolean
   const id: CustomerId =
     forcedSeat === 0 ? 'dimas' : forcedSeat === 1 ? 'raka' : seq % 2 === 1 ? 'dimas' : 'raka';
   const mem = state.customers[id];
-  const basePatience = id === 'dimas' ? 68 : 96;
-  const memoryAdj = mem.lastOrderQuality * 10 + (mem.trust - 55) * 0.2;
-  const maxPatience = Math.max(42, Math.min(120, basePatience + memoryAdj));
+  const basePatience = id === 'dimas' ? 105 : 145;
+  const memoryAdj = mem.lastOrderQuality * 12 + (mem.trust - 55) * 0.25;
+  const maxPatience = Math.max(70, Math.min(180, basePatience + memoryAdj));
 
   const instanceId = `npc_${seq}_${id}`;
   state.seatClaims[seatIndex] = instanceId;
@@ -244,8 +244,10 @@ export function stepNpcs(state: GameState, dt: number): NpcEvent[] {
 
   for (let i = state.activeCustomers.length - 1; i >= 0; i--) {
     const c = state.activeCustomers[i];
-    const drainRate = c.id === 'dimas' ? 1.15 : 0.72;
-    const spillPenalty = 1 + state.spills.length * 0.18;
+    const baseDrain = c.id === 'dimas' ? 0.9 : 0.58;
+    const phaseFactor = c.phase === 'waiting_order' ? 0.55 : 1.0;
+    const drainRate = baseDrain * phaseFactor;
+    const spillPenalty = 1 + state.spills.length * 0.15;
 
     if (c.phase === 'approaching') {
       c.phaseTimer -= dt;

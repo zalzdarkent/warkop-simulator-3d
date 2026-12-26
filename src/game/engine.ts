@@ -13,6 +13,7 @@ import {
 } from './physics';
 import { hasExistingSave, loadSave, saveProgress } from './save';
 import { buildWarkopScene, type WarkopSceneRefs } from './sceneBuilder';
+import { createWarkopTextures } from './textures';
 import {
   assignVesselToBurner,
   commitDayLedger,
@@ -72,8 +73,12 @@ export function createWarkopEngine(
   renderer.setSize(container.clientWidth, container.clientHeight);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.12;
+  renderer.toneMappingExposure = 1.06;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   container.appendChild(renderer.domElement);
+
+  const textures = createWarkopTextures(renderer);
 
   const camera = new THREE.PerspectiveCamera(
     64,
@@ -222,7 +227,7 @@ export function createWarkopEngine(
   function rebuildSceneForState() {
     if (!assets) return;
     if (sceneRefs) sceneRefs.dispose();
-    sceneRefs = buildWarkopScene(assets, state);
+    sceneRefs = buildWarkopScene(assets, state, textures);
     heldItemId = null;
     sockets = createStallSockets();
     homeByItem.clear();
@@ -510,6 +515,7 @@ export function createWarkopEngine(
               if (inp.interactBuffered) {
                 cust.orderTaken = true;
                 cust.phase = 'observing_prep';
+                cust.patience = Math.min(cust.maxPatience, cust.patience + 10);
                 audio.playCue('pickup');
                 setNotice(`Pesanan ${cust.name} dicatat`);
               }
@@ -704,6 +710,7 @@ export function createWarkopEngine(
       drawerOpen: state.cashDrawerOpen,
       selectedChange: state.selectedChange,
       muted: settings.muted,
+      pointerLocked: document.pointerLockElement === renderer.domElement,
       bubbles: projectBubbles(),
       ledger: state.ledger,
       hasSave: hasExistingSave(),
@@ -758,6 +765,15 @@ export function createWarkopEngine(
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, settings.graphicsLow ? 1.0 : 1.5));
   }
   window.addEventListener('resize', onResize);
+
+  // Re-acquire pointer lock cleanly after screenshot / Alt-Tab / window switch
+  const onCanvasRelock = () => {
+    if (state.phase === 'playing' && document.pointerLockElement !== renderer.domElement) {
+      audio.unlock();
+      requestLock();
+    }
+  };
+  renderer.domElement.addEventListener('mousedown', onCanvasRelock);
 
   // Keyboard cash-change shortcuts while 3D drawer is open (stays in pointer lock!)
   const onDrawerKey = (e: KeyboardEvent) => {
@@ -873,6 +889,10 @@ export function createWarkopEngine(
       Object.assign(settings, partial);
       audio.setMuted(settings.muted);
       renderer.setPixelRatio(Math.min(window.devicePixelRatio, settings.graphicsLow ? 1.0 : 1.5));
+      renderer.shadowMap.enabled = !settings.graphicsLow;
+      if (sceneRefs) {
+        sceneRefs.lampLight.castShadow = !settings.graphicsLow;
+      }
       emitSnapshot();
     },
 
@@ -899,9 +919,11 @@ export function createWarkopEngine(
       cancelAnimationFrame(rafId);
       window.removeEventListener('resize', onResize);
       window.removeEventListener('keydown', onDrawerKey);
+      renderer.domElement.removeEventListener('mousedown', onCanvasRelock);
       input.detach();
       audio.dispose();
       sceneRefs?.dispose();
+      textures.dispose();
       assets?.dispose();
       renderer.dispose();
       if (renderer.domElement.parentNode === container) {

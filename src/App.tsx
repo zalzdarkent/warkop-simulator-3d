@@ -97,10 +97,18 @@ export function App() {
           )}
 
           {/* Crosshair + contextual micro prompt + hold arc */}
-          <CrosshairPrompt
-            promptText={snap.promptText}
-            holdProgress01={snap.holdProgress01}
-          />
+          {snap.pointerLocked ? (
+            <CrosshairPrompt
+              promptText={snap.promptText}
+              holdProgress01={snap.holdProgress01}
+            />
+          ) : (
+            <div className="pointer-events-none fixed inset-0 z-20 flex items-center justify-center">
+              <div className="rounded-sm border border-amber-lamp/70 bg-chalkboard/90 px-3 py-1.5 text-xs font-medium text-enamel">
+                Klik layar untuk kontrol kamera
+              </div>
+            </div>
+          )}
 
           {/* Held item indicator (bottom left corner) */}
           {snap.heldLabel && (

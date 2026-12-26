@@ -258,6 +258,7 @@ export interface HudSnapshot {
   drawerOpen: boolean;
   selectedChange: number;
   muted: boolean;
+  pointerLocked: boolean;
   bubbles: ProjectedBubble[];
   ledger: LedgerSummary | null;
   hasSave: boolean;

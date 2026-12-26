@@ -177,6 +177,10 @@ export function createInputController(target: HTMLElement | null): InputControll
       const onKeyUp = (e: KeyboardEvent) => ctrl.handleKeyUp(e.code);
       const onPointerDown = (e: MouseEvent) => {
         if (active && target && e.target === target) {
+          // If pointer lock was lost (e.g. screenshot / Alt-Tab), let the click re-lock without firing a stray grab/action
+          if (document.pointerLockElement !== target) {
+            return;
+          }
           ctrl.handlePointerDown(e.button);
         }
       };
