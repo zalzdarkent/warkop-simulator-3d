@@ -218,6 +218,19 @@ def palette():
         "hair_dark": make_mat("HairDark", (0.06, 0.045, 0.038), roughness=0.74),
         "hoodie_navy": make_mat("HoodieNavy", (0.11, 0.16, 0.25), roughness=0.82),
         "led_amber": make_mat("LedAmber", (1.0, 0.65, 0.12), roughness=0.18, emission=(1.0, 0.6, 0.1), emission_strength=3.6),
+        "shutter": make_mat("Shutter", (0.24, 0.28, 0.34), roughness=0.58, metallic=0.45),
+        "concrete_dark": make_mat("ConcreteDark", (0.14, 0.15, 0.18), roughness=0.88),
+        "concrete_warm": make_mat("ConcreteWarm", (0.24, 0.21, 0.18), roughness=0.88),
+        "win_warm": make_mat("WinWarm", (1.0, 0.80, 0.44), roughness=0.18, emission=(1.0, 0.72, 0.32), emission_strength=2.2),
+        "win_cool": make_mat("WinCool", (0.55, 0.76, 1.0), roughness=0.18, emission=(0.45, 0.68, 0.95), emission_strength=1.4),
+        "win_off": make_mat("WinOff", (0.06, 0.08, 0.12), roughness=0.25),
+        "leaf_green": make_mat("LeafGreen", (0.12, 0.29, 0.14), roughness=0.84),
+        "leaf_dark": make_mat("LeafDark", (0.08, 0.20, 0.10), roughness=0.88),
+        "bark": make_mat("Bark", (0.16, 0.10, 0.06), roughness=0.92),
+        "road_line": make_mat("RoadLine", (0.72, 0.70, 0.62), roughness=0.78),
+        "awning_red": make_mat("AwningRed", (0.48, 0.13, 0.11), roughness=0.78),
+        "awning_green": make_mat("AwningGreen", (0.11, 0.34, 0.20), roughness=0.78),
+        "tail_red": make_mat("TailRed", (1.0, 0.18, 0.12), roughness=0.2, emission=(1.0, 0.15, 0.1), emission_strength=3.2),
     }
 
 
@@ -625,8 +638,116 @@ def build_character(filename, helmet=False):
     export_glb(filename)
 
 
+def build_street_env():
+    """Cozy Indonesian nighttime street environment around the warkop (Blender +Y = Three -Z)."""
+    clear_scene()
+    m = palette()
+
+    # 1. White dashed road centerlines & subtle crosswalk stripes
+    for rx in range(-8, 9, 2):
+        add_box(f"Dash_{rx}", (0.95, 0.12, 0.014), (rx, 5.2, -0.032), m["road_line"], bevel=0.0)
+    for cx in (-1.2, -0.6, 0.0, 0.6, 1.2):
+        add_box(f"Zebra_{cx}", (0.34, 1.9, 0.014), (-3.8 + cx * 0.8, 3.8, -0.032), m["road_line"], bevel=0.0)
+
+    # 2. Opposite sidewalk & curb across the road
+    add_box("Opp_Sidewalk", (24.0, 2.6, 0.12), (0.0, 8.8, -0.02), m["sidewalk"], bevel=0.0)
+    add_box("Opp_Curb", (24.0, 0.22, 0.14), (0.0, 7.55, 0.01), m["concrete_dark"], bevel=0.01)
+
+    # 3. Row of Indonesian Ruko / shops across the street (varied heights, shutters, glowing windows, canopies, AC units)
+    rukos = [
+        (-8.0, 10.6, 3.8, 5.6, m["concrete_dark"], m["awning_red"], True),
+        (-4.0, 10.4, 3.6, 6.4, m["concrete_warm"], m["awning_green"], True),
+        (0.0, 10.7, 3.9, 5.2, m["concrete_dark"], m["tarp_dark"], False),
+        (4.1, 10.3, 3.7, 6.8, m["concrete_warm"], m["awning_red"], True),
+        (8.2, 10.6, 4.0, 5.4, m["concrete_dark"], m["awning_green"], False),
+    ]
+    for idx, (bx, by, bw, bh, bmat, awmat, lit_shop) in enumerate(rukos):
+        add_box(f"Ruko_{idx}", (bw, 2.8, bh), (bx, by, bh / 2), bmat, bevel=0.02)
+        # Parapet roof trim
+        add_box(f"RukoTrim_{idx}", (bw + 0.14, 2.95, 0.22), (bx, by, bh + 0.08), m["concrete_dark"], bevel=0.01)
+        # Ground floor rolling shutter
+        add_box(f"Shutter_{idx}", (bw * 0.72, 0.08, 2.25), (bx, by - 1.41, 1.15), m["shutter"], bevel=0.01)
+        # Shop awning canopy
+        add_box(f"Awning_{idx}", (bw * 0.88, 0.95, 0.08), (bx, by - 1.82, 2.52), awmat, bevel=0.01, rot=(math.radians(-16), 0, 0))
+        # Upper floor glowing windows (some warm, some cool, some dark)
+        for wx in (-bw * 0.24, bw * 0.24):
+            wmat = m["win_warm"] if (lit_shop and wx < 0) else m["win_cool"] if (idx % 2 == 1 and wx > 0) else m["win_off"]
+            add_box(f"Win_{idx}_{wx}", (0.78, 0.08, 1.02), (bx + wx, by - 1.42, 3.85), wmat, bevel=0.01)
+            add_box(f"WinFrame_{idx}_{wx}", (0.90, 0.10, 0.10), (bx + wx, by - 1.44, 3.32), m["concrete_dark"], bevel=0.005)
+        # Outdoor AC box on upper facade
+        add_box(f"AC_{idx}", (0.58, 0.28, 0.38), (bx + bw * 0.30, by - 1.50, 3.05), m["ceramic"], bevel=0.01)
+
+    # 4. Flanking side walls & neighboring stall fences so left/right sides feel enclosed & lived-in
+    add_box("Side_Wall_L", (0.28, 5.2, 2.25), (-4.6, 0.2, 1.12), m["concrete_warm"], bevel=0.02)
+    add_box("Side_Wall_R", (0.28, 5.2, 2.25), (4.6, 0.2, 1.12), m["concrete_dark"], bevel=0.02)
+    add_box("Fence_Cap_L", (0.36, 5.3, 0.10), (-4.6, 0.2, 2.28), m["concrete_dark"], bevel=0.01)
+    add_box("Fence_Cap_R", (0.36, 5.3, 0.10), (4.6, 0.2, 2.28), m["concrete_dark"], bevel=0.01)
+    # Small neighboring lit kiosk signboard to the right
+    add_box("Neighbor_Kiosk", (2.2, 1.8, 2.4), (5.9, 1.6, 1.2), m["concrete_dark"], bevel=0.02)
+    add_box("Neighbor_Win", (1.2, 0.10, 0.85), (5.9, 0.68, 1.45), m["win_warm"], bevel=0.01)
+
+    # 5. Electric poles + overhead sagging power lines
+    pole_coords = [(-4.2, 2.35), (4.2, 2.35), (2.8, 7.6)]
+    for idx, (px, py) in enumerate(pole_coords):
+        add_cyl(f"UtilPole_{idx}", 0.085, 0.068, 5.6, (px, py, 2.8), m["concrete_dark"], verts=10)
+        add_box(f"CrossArm_{idx}", (1.1, 0.08, 0.08), (px, py, 5.15), m["steel_dark"], bevel=0.005)
+    # Cable lines spanning between poles
+    for cz in (4.85, 5.10):
+        add_cyl(f"Cable_Front_{cz}", 0.012, 0.012, 8.6, (0.0, 2.35, cz), m["cord"], verts=6, rot=(0, math.pi / 2, 0))
+    add_cyl("Cable_Cross", 0.012, 0.012, 6.0, (3.5, 4.95, 5.0), m["cord"], verts=6, rot=(math.radians(88), 0, math.radians(-15)))
+
+    # 6. Extra warm streetlamp on right side opposite
+    add_cyl("Street_Pole_R", 0.048, 0.036, 4.0, (4.8, 7.45, 2.0), m["steel_dark"], verts=10)
+    add_box("Street_Arm_R", (0.92, 0.06, 0.06), (4.4, 7.45, 3.94), m["steel_dark"], bevel=0.005)
+    add_box("Street_Lamp_R", (0.32, 0.16, 0.045), (4.0, 7.45, 3.88), m["bulb"], bevel=0.005)
+
+    # 7. Parked stylized scooter / motor ojol on the left sidewalk beside the stall
+    mx, my = -2.45, 1.55
+    rot_m = math.radians(24)
+    scooter_root = bpy.data.objects.new("ParkedScooter", None)
+    bpy.context.collection.objects.link(scooter_root)
+    scooter_root.location = (mx, my, 0)
+    scooter_root.rotation_euler = (0, 0, rot_m)
+    scooter_parts = [
+        add_cyl("Wheel_F", 0.21, 0.21, 0.09, (0.50, 0, 0.21), m["plastic_dark"], verts=14, rot=(math.pi / 2, 0, 0)),
+        add_cyl("Wheel_B", 0.21, 0.21, 0.09, (-0.48, 0, 0.21), m["plastic_dark"], verts=14, rot=(math.pi / 2, 0, 0)),
+        add_box("Scoot_Floor", (0.54, 0.28, 0.08), (0.02, 0, 0.24), m["plastic_dark"], bevel=0.015),
+        add_box("Scoot_Rear", (0.56, 0.30, 0.32), (-0.34, 0, 0.50), m["ojol_green"], bevel=0.03),
+        add_box("Scoot_Seat", (0.52, 0.24, 0.10), (-0.28, 0, 0.70), m["plastic_dark"], bevel=0.025),
+        add_box("Scoot_Shield", (0.18, 0.34, 0.62), (0.36, 0, 0.56), m["ojol_green"], bevel=0.028, rot=(0, math.radians(-14), 0)),
+        add_cyl("Scoot_Bar", 0.022, 0.022, 0.62, (0.32, 0, 0.90), m["steel_dark"], verts=8, rot=(math.pi / 2, 0, 0)),
+        add_sphere("Scoot_Headlight", 0.068, (0.44, 0, 0.74), m["bulb"], segs=10, rings=8, scale=(0.55, 1.0, 0.85)),
+    ]
+    for p in scooter_parts:
+        p.parent = scooter_root
+
+    # 8. Roadside trees & potted plants for organic silhouette
+    tree_spots = [(-5.4, 7.9, 1.05), (5.8, 7.8, 0.95), (-3.5, 2.05, 0.58)]
+    for idx, (tx, ty, ts) in enumerate(tree_spots):
+        add_cyl(f"Trunk_{idx}", 0.14 * ts, 0.09 * ts, 1.8 * ts, (tx, ty, 0.9 * ts), m["bark"], verts=8)
+        add_sphere(f"CanopyA_{idx}", 0.92 * ts, (tx, ty, 2.15 * ts), m["leaf_green"], segs=10, rings=7, scale=(1.1, 1.0, 0.82))
+        add_sphere(f"CanopyB_{idx}", 0.68 * ts, (tx + 0.45 * ts, ty - 0.18 * ts, 2.45 * ts), m["leaf_dark"], segs=10, rings=7)
+        if ts < 0.7:
+            add_cyl(f"Planter_{idx}", 0.24, 0.19, 0.36, (tx, ty, 0.18), m["concrete_warm"], verts=10)
+
+    # 9. Stacked blue plastic crate & extra gallon outside stall right edge
+    add_box("Crate_1", (0.42, 0.32, 0.28), (2.15, 0.95, 0.14), m["plastic_blue"], bevel=0.01)
+    add_box("Crate_2", (0.40, 0.30, 0.24), (2.16, 0.94, 0.40), m["plastic_red"], bevel=0.01, rot=(0, 0, 0.18))
+    add_cyl("Extra_Galon", 0.132, 0.132, 0.36, (2.56, 1.15, 0.18), m["galon_blue"], verts=16)
+
+    # 10. Roadside trash bin & small bollard posts along curb
+    add_cyl("Road_Bin", 0.20, 0.18, 0.56, (2.85, 2.02, 0.28), m["lpg_green"], verts=12)
+    add_torus("Road_Bin_Rim", 0.205, 0.02, (2.85, 2.02, 0.56), m["plastic_dark"], maj_seg=14, min_seg=6)
+    for bx in (-2.0, 0.2, 2.2):
+        add_cyl(f"Bollard_{bx}", 0.055, 0.055, 0.52, (bx, 2.22, 0.26), m["plastic_dark"], verts=10)
+        add_cyl(f"BollardBand_{bx}", 0.058, 0.058, 0.09, (bx, 2.22, 0.42), m["road_line"], verts=10)
+
+    export_glb("street_env.glb")
+
+
 def main():
     build_stall_structure()
+    build_street_env()
     build_stove()
     build_lpg()
     build_kettle()

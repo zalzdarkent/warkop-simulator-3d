@@ -179,19 +179,31 @@ export function App() {
             </div>
           )}
 
-          {/* Live 3D cash drawer helper strip (keyboard 1-4 + Enter, zero pause!) */}
-          {snap.drawerOpen && (
-            <div className="pointer-events-none fixed bottom-14 left-1/2 z-20 flex -translate-x-1/2 items-center gap-3 rounded-sm border border-amber-lamp/70 bg-chalkboard/92 px-3 py-2 text-xs">
-              <span className="font-mono text-amber-lamp tabular-nums">
-                Balik: Rp {snap.selectedChange.toLocaleString('id-ID')}
-              </span>
-              <span className="text-enamel-muted">
-                <kbd className="keycap">1</kbd> 2k <kbd className="keycap">2</kbd> 5k{' '}
-                <kbd className="keycap">3</kbd> 10k <kbd className="keycap">4</kbd> 20k{' '}
-                <kbd className="keycap">Enter</kbd> Serah
-              </span>
-            </div>
-          )}
+          {/* Live 3D cash drawer helper strip (keyboard 1-5, 0 reset, Enter — zero pause!) */}
+          {snap.drawerOpen && (() => {
+            const payingOrder = snap.activeOrders.find((o) => o.phase === 'paying');
+            const target = payingOrder?.expectedChange ?? null;
+            const exact = target !== null && snap.selectedChange === target;
+            const over = target !== null && snap.selectedChange > target;
+            return (
+              <div className="pointer-events-none fixed bottom-14 left-1/2 z-20 flex -translate-x-1/2 flex-wrap items-center justify-center gap-x-3 gap-y-1 rounded-sm border border-amber-lamp/70 bg-chalkboard/92 px-3 py-2 text-xs">
+                <span
+                  className={`font-mono font-medium tabular-nums ${
+                    exact ? 'text-ok' : over ? 'text-bad' : 'text-amber-lamp'
+                  }`}
+                >
+                  Balik: Rp {snap.selectedChange.toLocaleString('id-ID')}
+                  {target !== null && ` / Rp ${target.toLocaleString('id-ID')}`}
+                </span>
+                <span className="text-enamel-muted">
+                  <kbd className="keycap">1</kbd> 1k <kbd className="keycap">2</kbd> 2k{' '}
+                  <kbd className="keycap">3</kbd> 5k <kbd className="keycap">4</kbd> 10k{' '}
+                  <kbd className="keycap">5</kbd> 20k <kbd className="keycap">0</kbd> Reset{' '}
+                  <kbd className="keycap">Enter</kbd> Serah
+                </span>
+              </div>
+            );
+          })()}
         </>
       )}
 

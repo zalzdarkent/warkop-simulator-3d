@@ -76,8 +76,8 @@ export function buildWarkopScene(
   textures?: WarkopTextures | null,
 ): WarkopSceneRefs {
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x0a101b);
-  scene.fog = new THREE.FogExp2(0x0d1626, 0.085);
+  scene.background = new THREE.Color(0x0c1424);
+  scene.fog = new THREE.FogExp2(0x101a2c, 0.052);
   if (textures?.envMap) {
     scene.environment = textures.envMap;
   }
@@ -194,6 +194,15 @@ export function buildWarkopScene(
   backFill.position.set(0, 1.55, 0.85);
   scene.add(backFill);
 
+  // Warm sodium streetlamp glows across the street so ruko, zebra cross & scooter come alive
+  const streetLampL = new THREE.PointLight(0xffb95c, 12.0, 14.0, 1.3);
+  streetLampL.position.set(-2.8, 3.6, -4.8);
+  scene.add(streetLampL);
+
+  const streetLampR = new THREE.PointLight(0xffc06a, 10.0, 14.0, 1.35);
+  streetLampR.position.set(4.0, 3.7, -7.2);
+  scene.add(streetLampR);
+
   // Subtle swaying bulb group (warm filament visual cue)
   const lampBulbGroup = new THREE.Group();
   lampBulbGroup.position.set(0, 1.72, -0.52);
@@ -210,20 +219,23 @@ export function buildWarkopScene(
   lampBulbGroup.add(bulbGlow);
   scene.add(lampBulbGroup);
 
-  // --- Stall Architecture & Static Dressed Props ---
+  // --- Stall Architecture & Rich Indonesian Night Street Environment ---
   const stall = assets.clone('stall_structure');
   applySurfaceTextures(stall);
   scene.add(stall);
 
-  // Subtle grounded contact shadows under static floor props & stools
-  addContactShadow(scene, -0.35, 0.0, -1.62, 0.62, 0.62);
-  addContactShadow(scene, 0.45, 0.0, -1.62, 0.62, 0.62);
+  const streetEnv = assets.clone('street_env');
+  applySurfaceTextures(streetEnv);
+  scene.add(streetEnv);
+
+  // Subtle grounded contact shadows under static floor props (customer shadows move with them!)
   addContactShadow(scene, 0.86, 0.0, 0.56, 0.42, 0.42);
   addContactShadow(scene, 0.54, 0.0, 0.72, 0.40, 0.40);
   addContactShadow(scene, -1.12, 0.0, 0.66, 0.54, 0.54);
   addContactShadow(scene, -0.78, 0.0, -0.48, 0.44, 0.44);
   addContactShadow(scene, 1.26, 0.89, 0.08, 0.56, 0.86);
   addContactShadow(scene, 0.58, 0.91, -0.76, 0.46, 0.36);
+  addContactShadow(scene, -2.45, 0.0, -1.55, 1.15, 0.65);
 
   const dressed = assets.clone('dressed_props');
   applySurfaceTextures(dressed);
@@ -363,14 +375,16 @@ export function buildWarkopScene(
 
   // Customers (Blender -Y exports as Three.js +Z, already facing the player!)
   const dimasMesh = assets.clone('customer_dimas');
-  dimasMesh.position.set(-0.35, 0, -1.62);
+  dimasMesh.position.set(-4.2, 0, -2.15);
   dimasMesh.visible = false;
+  addContactShadow(dimasMesh, 0, 0, 0, 0.64, 0.64);
   scene.add(dimasMesh);
   interactables.push(dimasMesh);
 
   const rakaMesh = assets.clone('customer_raka');
-  rakaMesh.position.set(0.45, 0, -1.62);
+  rakaMesh.position.set(4.2, 0, -2.15);
   rakaMesh.visible = false;
+  addContactShadow(rakaMesh, 0, 0, 0, 0.64, 0.64);
   scene.add(rakaMesh);
   interactables.push(rakaMesh);
 
@@ -536,16 +550,30 @@ export function buildWarkopScene(
   rainMesh.instanceMatrix.needsUpdate = true;
   scene.add(rainMesh);
 
-  // Passing motorcycle headlight across street
+  // Passing vehicle silhouette (headlight + glowing red tail light across street!)
   const headlightMesh = new THREE.Mesh(
-    new THREE.SphereGeometry(0.16, 8, 6),
+    new THREE.SphereGeometry(0.14, 8, 6),
     new THREE.MeshBasicMaterial({ color: 0xfff0c2 }),
   );
-  headlightMesh.position.set(-8, 0.82, -5.0);
+  headlightMesh.position.set(-9, 0.82, -5.0);
   scene.add(headlightMesh);
 
-  const headlightGlow = new THREE.PointLight(0xffe6a8, 0, 8, 1.5);
-  headlightGlow.position.set(-8, 0.9, -4.4);
+  const vehicleBody = new THREE.Mesh(
+    new THREE.BoxGeometry(1.15, 0.56, 0.42),
+    new THREE.MeshStandardMaterial({ color: 0x1b2434, roughness: 0.45, metalness: 0.4 }),
+  );
+  vehicleBody.position.set(-0.62, -0.05, 0);
+  headlightMesh.add(vehicleBody);
+
+  const tailLight = new THREE.Mesh(
+    new THREE.SphereGeometry(0.085, 8, 6),
+    new THREE.MeshBasicMaterial({ color: 0xff3b2f }),
+  );
+  tailLight.position.set(-1.22, 0.02, 0);
+  headlightMesh.add(tailLight);
+
+  const headlightGlow = new THREE.PointLight(0xffe6a8, 0, 10, 1.45);
+  headlightGlow.position.set(-9, 0.9, -4.4);
   scene.add(headlightGlow);
 
   return {
@@ -738,8 +766,9 @@ export function buildWarkopScene(
         child.userData = { interactType: 'spill', spillId: s.id };
       });
 
-      // Customers positioned by actual customer identity (dimas=mesh 0, raka=mesh 1)
+      // Smooth walk-in / sit / walk-out animation (no creepy pop-in!)
       const seatX = [-0.35, 0.45];
+      const spawnX = [-4.2, 4.2];
       const byId = {
         dimas: customerMeshes[0],
         raka: customerMeshes[1],
@@ -753,10 +782,34 @@ export function buildWarkopScene(
         if (m.userData.seatIndex !== active.seatIndex) {
           tagSubtree(m, { interactType: 'customer', seatIndex: active.seatIndex });
         }
-        m.position.x = seatX[active.seatIndex];
-        const bob = reducedMotion ? 0 : Math.sin(time * (active.patience < 28 ? 7.5 : 2.1) + active.seatIndex) * 0.012;
-        m.position.y = bob;
-        m.rotation.y = active.phase === 'approaching' ? 0.35 : 0;
+
+        const targetX = seatX[active.seatIndex];
+        const edgeX = spawnX[active.seatIndex];
+        const sideDir = active.seatIndex === 0 ? 1 : -1;
+
+        if (active.phase === 'approaching') {
+          const t = Math.max(0, Math.min(1, 1 - active.phaseTimer / 3.2));
+          const ease = 1 - Math.pow(1 - t, 2.2);
+          m.position.x = edgeX + (targetX - edgeX) * ease;
+          m.position.z = -2.18 + (-1.62 - -2.18) * Math.pow(ease, 1.6);
+          m.position.y = reducedMotion ? 0 : Math.abs(Math.sin(time * 9.5 + active.seatIndex)) * 0.085 * (1 - t * 0.5);
+          m.rotation.y = sideDir * (Math.PI / 2) * (1 - ease);
+        } else if (active.phase === 'leaving') {
+          const t = Math.max(0, Math.min(1, 1 - active.phaseTimer / 2.8));
+          const ease = Math.pow(t, 1.4);
+          m.position.x = targetX + (edgeX - targetX) * ease;
+          m.position.z = -1.62 + (-2.28 - -1.62) * Math.min(1, t * 1.4);
+          m.position.y = reducedMotion ? 0 : Math.abs(Math.sin(time * 9.0 + active.seatIndex)) * 0.075;
+          m.rotation.y = -sideDir * (Math.PI / 2) * Math.min(1, t * 2.2);
+        } else {
+          m.position.x = targetX;
+          m.position.z = -1.62;
+          const bob = reducedMotion
+            ? 0
+            : Math.sin(time * (active.patience < 28 ? 7.5 : 2.1) + active.seatIndex) * 0.012;
+          m.position.y = bob;
+          m.rotation.y = 0;
+        }
       }
     },
 

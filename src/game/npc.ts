@@ -89,7 +89,7 @@ export function spawnNextCustomer(state: GameState, forcedSeat?: 0 | 1): boolean
     owedAmount: 0,
     paidCash: 0,
     expectedChange: 0,
-    phaseTimer: 1.6,
+    phaseTimer: 3.2,
     orderTaken: false,
     remakeCount: 0,
   };
@@ -195,7 +195,7 @@ export function collectCustomerPayment(
   }
 
   c.phase = 'leaving';
-  c.phaseTimer = 2.0;
+  c.phaseTimer = 2.8;
   c.reaction = overpaid > 0 ? 'Makasih lebihnya!' : 'Makasih bang!';
   state.cashDrawerOpen = false;
   state.selectedChange = 0;
@@ -258,7 +258,7 @@ export function stepNpcs(state: GameState, dt: number): NpcEvent[] {
       c.patience -= drainRate * spillPenalty * dt;
       if (c.patience <= 0) {
         c.phase = 'leaving';
-        c.phaseTimer = 2.0;
+        c.phaseTimer = 2.8;
         c.reaction = 'Kelamaan ah!';
         state.reputation = Math.max(0, state.reputation - 0.25);
         state.customers[c.id].trust = Math.max(0, state.customers[c.id].trust - 12);

@@ -3,6 +3,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 
 export type ModelKey =
   | 'stall_structure'
+  | 'street_env'
   | 'stove_2burner'
   | 'lpg_cylinder'
   | 'kettle'
@@ -25,6 +26,7 @@ export type ModelKey =
 
 const MODEL_KEYS: ModelKey[] = [
   'stall_structure',
+  'street_env',
   'stove_2burner',
   'lpg_cylinder',
   'kettle',

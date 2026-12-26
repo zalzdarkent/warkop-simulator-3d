@@ -325,7 +325,6 @@ export function createWarkopEngine(
       for (const ev of events) {
         if (ev.type === 'arrived') {
           audio.playCue('bell_arrive');
-          setNotice(`${ev.name} datang`);
         } else if (ev.type === 'returned_vessel') {
           setNotice('Gelas kotor di nampan');
         }
@@ -670,7 +669,8 @@ export function createWarkopEngine(
     return state.activeCustomers
       .filter((c) => c.phase !== 'leaving')
       .map((c) => {
-        const anchor = new THREE.Vector3(c.seatIndex === 0 ? -0.35 : 0.45, 1.48, -1.62);
+        const mesh = c.id === 'dimas' ? sceneRefs!.customerMeshes[0] : sceneRefs!.customerMeshes[1];
+        const anchor = new THREE.Vector3(mesh.position.x, mesh.position.y + 1.48, mesh.position.z);
         anchor.project(camera);
         const visible = anchor.z > -1 && anchor.z < 1 && anchor.x > -1.05 && anchor.x < 1.05;
         return {
@@ -778,10 +778,11 @@ export function createWarkopEngine(
   // Keyboard cash-change shortcuts while 3D drawer is open (stays in pointer lock!)
   const onDrawerKey = (e: KeyboardEvent) => {
     if (state.phase !== 'playing' || !state.cashDrawerOpen) return;
-    if (e.code === 'Digit1') engine.selectChangeAmount(2000);
-    else if (e.code === 'Digit2') engine.selectChangeAmount(5000);
-    else if (e.code === 'Digit3') engine.selectChangeAmount(10000);
-    else if (e.code === 'Digit4') engine.selectChangeAmount(20000);
+    if (e.code === 'Digit1') engine.selectChangeAmount(1000);
+    else if (e.code === 'Digit2') engine.selectChangeAmount(2000);
+    else if (e.code === 'Digit3') engine.selectChangeAmount(5000);
+    else if (e.code === 'Digit4') engine.selectChangeAmount(10000);
+    else if (e.code === 'Digit5') engine.selectChangeAmount(20000);
     else if (e.code === 'Digit0' || e.code === 'Backspace') {
       state.selectedChange = 0;
       emitSnapshot();
